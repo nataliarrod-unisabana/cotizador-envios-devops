@@ -1,11 +1,12 @@
 # CI: corre en cada push y pull request.
-# Lint + pruebas unitarias + análisis estático con SonarQube Cloud (quality gate).
+# Lint + pruebas unitarias + escaneo de dependencias + análisis estático con SonarQube Cloud (quality gate).
 name: CI
 
 on:
   push:
   pull_request:
     branches: [main]
+  workflow_dispatch: # permite relanzarlo a mano desde la pestaña Actions
 
 jobs:
   build-test:
@@ -14,12 +15,12 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - name: Checkout del código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0 # Sonar necesita el historial completo
 
       - name: Configurar Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -34,7 +35,12 @@ jobs:
       - name: Pruebas unitarias con cobertura
         run: npm test
 
+      # Falla si alguna dependencia de producción tiene vulnerabilidades altas o críticas.
+      # Trivy escanea la imagen en el CD (Jenkinsfile); aquí se revisa el lockfile antes del merge.
+      - name: Escaneo de dependencias (npm audit)
+        run: npm audit --omit=dev --audit-level=high
+
       # Se salta si el secreto SONAR_TOKEN aún no está configurado en el repo.
       - name: Análisis estático (SonarQube Cloud)
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v5
+        uses: SonarSource/sonarqube-scan-action@v6
