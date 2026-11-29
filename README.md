@@ -2,7 +2,7 @@
 
 API que calcula el costo y los días estimados de un envío. Es el servicio del caso de estudio del grupo, inspirado en Mercado Envíos (Mercado Libre). Implementa la arquitectura de herramientas de la Actividad 2.
 
-**Laboratorio Unidad 2 (CI/CD).** Autora: Natalia Rodríguez. La arquitectura base (Actividad 2) se diseñó en grupo con José Haider Barreto y Sergio Luis Atencio.
+**Laboratorio Unidad 2 (CI/CD).** Autora: Natalia Rodríguez.
 
 | Enlace | |
 |---|---|
