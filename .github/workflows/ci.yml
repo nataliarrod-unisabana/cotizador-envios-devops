@@ -1,5 +1,5 @@
 # CI: corre en cada push y pull request.
-# Lint + pruebas unitarias.
+# Lint + pruebas unitarias + análisis estático con SonarQube Cloud (quality gate).
 name: CI
 
 on:
@@ -10,9 +10,13 @@ on:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - name: Checkout del código
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Sonar necesita el historial completo
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -28,3 +32,8 @@ jobs:
 
       - name: Pruebas unitarias con cobertura
         run: npm test
+
+      # Se salta si el secreto SONAR_TOKEN aún no está configurado en el repo.
+      - name: Análisis estático (SonarQube Cloud)
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v5
