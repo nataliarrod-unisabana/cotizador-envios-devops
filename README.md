@@ -8,7 +8,7 @@ API que calcula el costo y los días estimados de un envío. Es el servicio del 
 |---|---|
 | Ejecuciones del CI | [GitHub Actions](https://github.com/nataliarrod-unisabana/cotizador-envios-devops/actions) |
 | Análisis estático | [SonarQube Cloud](https://sonarcloud.io/project/overview?id=nataliarrod-unisabana_cotizador-envios-devops) |
-| Arquitectura (Actividad 2) | [Informe](docs/Informe_Arquitectura_DevOps.pdf) · [Diagrama](docs/arquitectura.png) |
+| Arquitectura (Actividad 2) | [Informe](docs/Informe_Arquitectura_DevOps.pdf?raw=true) · [Diagrama](docs/arquitectura.png) |
 | Evidencias | [docs/evidencias](docs/evidencias) |
 
 ![Arquitectura DevOps](docs/arquitectura.png)
