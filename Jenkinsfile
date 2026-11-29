@@ -45,6 +45,24 @@ pipeline {
       }
     }
 
+    // Requisito de la guía del laboratorio: la imagen también queda pública en Docker Hub.
+    // El usuario y el token vienen de la credencial 'dockerhub' guardada en Jenkins, nunca del repo.
+    stage('Publicar en Docker Hub') {
+      when { branch 'main' }
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub',
+                                          usernameVariable: 'DOCKERHUB_USER',
+                                          passwordVariable: 'DOCKERHUB_TOKEN')]) {
+          sh '''
+            echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
+            docker tag "$IMAGE" "$DOCKERHUB_USER/$SERVICE:$GIT_COMMIT"
+            docker push "$DOCKERHUB_USER/$SERVICE:$GIT_COMMIT"
+            docker logout
+          '''
+        }
+      }
+    }
+
     // Misma nube y permisos IAM que Cloud Run; la imagen queda versionada e inmutable.
     stage('Publicar en Artifact Registry') {
       when { branch 'main' }
