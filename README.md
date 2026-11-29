@@ -1,5 +1,126 @@
-# Cotizador de envíos
+# Cotizador de envíos: proyecto Fundamentos DevOps
 
-API que calcula el costo y los días estimados de un envío, inspirada en Mercado Envíos (Mercado Libre). Proyecto del curso Fundamentos DevOps.
+API que calcula el costo y los días estimados de un envío. Es el servicio del caso de estudio del grupo, inspirado en Mercado Envíos (Mercado Libre). Implementa la arquitectura de herramientas de la Actividad 2.
 
-En construcción.
+**Laboratorio Unidad 2 (CI/CD).** Autora: Natalia Rodríguez. La arquitectura base (Actividad 2) se diseñó en grupo con José Haider Barreto y Sergio Luis Atencio.
+
+| Enlace | |
+|---|---|
+| Ejecuciones del CI | [GitHub Actions](https://github.com/nataliarrod-unisabana/cotizador-envios-devops/actions) |
+| Análisis estático | [SonarQube Cloud](https://sonarcloud.io/project/overview?id=nataliarrod-unisabana_cotizador-envios-devops) |
+| Arquitectura (Actividad 2) | [Informe](docs/Informe_Arquitectura_DevOps.pdf) · [Diagrama](docs/arquitectura.png) |
+| Evidencias | [docs/evidencias](docs/evidencias) |
+
+![Arquitectura DevOps](docs/arquitectura.png)
+
+## La API
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/health` | Estado del servicio |
+| POST | `/quotes` | Cotiza un envío |
+
+```bash
+curl -X POST http://localhost:8080/quotes \
+  -H 'Content-Type: application/json' \
+  -d '{"originZip":"110111","destinationZip":"050001","weightKg":2}'
+# {"cost":9900,"currency":"COP","estimatedDays":2}
+```
+
+## Correr en local
+
+```bash
+npm ci
+npm run lint
+npm test          # pruebas unitarias con cobertura
+npm start         # http://localhost:8080
+
+# o con Docker, la misma imagen que va a staging y producción
+docker build -t cotizador-envios .
+docker run -p 8080:8080 cotizador-envios
+```
+
+## Flujo CI/CD
+
+```
+PR / push ──► GitHub Actions (CI) ──► merge a main ──► Jenkins (CD)
+              lint                                     clonar
+              pruebas unitarias                        docker build
+              npm audit (dependencias)                 Trivy (falla si hay CRITICAL)
+              SonarQube Cloud
+              (quality gate)                           push a Docker Hub
+                                                       push a Artifact Registry
+                                                       deploy Cloud Run staging
+                                                       pruebas de carga k6 (SLO)
+                                                       aprobación manual
+                                                       producción 10 % ──► 100 %
+```
+
+### CI: GitHub Actions (`.github/workflows/ci.yml`)
+
+Corre en cada push y en cada pull request a `main` (también se puede lanzar a mano desde la pestaña Actions):
+
+1. Checkout del código.
+2. Instalación de dependencias (`npm ci`).
+3. Lint (ESLint).
+4. Pruebas unitarias con cobertura (Jest).
+5. Escaneo de dependencias (`npm audit --omit=dev --audit-level=high`). Falla si una dependencia de producción tiene vulnerabilidades altas o críticas.
+6. Análisis estático con SonarQube Cloud. Si el quality gate falla, el check falla y el PR no se puede fusionar (con la rama `main` protegida).
+
+### CD: Jenkins (`Jenkinsfile`)
+
+Se dispara con el merge a `main`. Jenkins corre en GCP con una cuenta de servicio, así que no hay credenciales en el repositorio. Según el alcance del laboratorio, el CD se **define** en el `Jenkinsfile` pero no se ejecuta.
+
+| Stage | Qué hace |
+|---|---|
+| Clonar repositorio | `checkout scm` |
+| Construir imagen Docker | Imagen etiquetada con el SHA del commit |
+| Escanear imagen (Trivy) | Detiene el pipeline si hay vulnerabilidades críticas |
+| Publicar en Docker Hub | `docker push` con la credencial `dockerhub` de Jenkins (pedido por la guía) |
+| Publicar en Artifact Registry | `docker push` |
+| Desplegar en staging | `gcloud run deploy cotizador-envios-staging` |
+| Pruebas de carga con SLO | k6 con p95 < 500 ms y errores < 0,5 % como condición de paso |
+| Aprobación para producción | Paso `input` manual |
+| Producción: 10 % del tráfico | Nueva revisión con tag `canary` al 10 % |
+| Producción: 100 % del tráfico | Si los SLO se mantienen, `--to-latest`. El rollback es devolver el tráfico a la revisión anterior |
+
+## Herramientas y justificación
+
+| Fase | Herramienta | Por qué en este caso |
+|---|---|---|
+| Código y revisión | GitHub (ramas cortas + pull requests) | El PR es el punto donde el equipo revisa y donde corre el CI |
+| CI | GitHub Actions | Corre junto al código en cada push y PR, sin servidores que mantener; el pipeline es YAML versionado |
+| Pruebas | Jest + Supertest, ESLint | Estándar en Node.js; generan la cobertura que lee Sonar |
+| Análisis estático | SonarQube Cloud | Quality gate que bloquea el merge si baja la calidad o aparecen problemas de seguridad |
+| Dependencias | npm audit + Dependabot | `npm audit` corta el PR si hay una vulnerabilidad alta; Dependabot abre PRs de actualización cada semana |
+| CD | Jenkins | Corre dentro de GCP con cuenta de servicio (sin llaves en el repo) y permite aprobación manual (`input`) |
+| Empaquetado y seguridad de imagen | Docker + Trivy | Una sola imagen inmutable; Trivy revisa el sistema base y librerías que el CI no ve |
+| Registro y despliegue | Artifact Registry + Cloud Run | Misma nube e IAM; staging y producción con liberación gradual 10 % → 100 % |
+| Pruebas de carga | k6 | Los SLO del servicio son la condición de paso en staging |
+
+## Cambios respecto a la arquitectura
+
+- **Se añadió `npm audit` al CI.** La arquitectura cubría dependencias con Dependabot (semanal) y Trivy (sobre la imagen, en el CD). `npm audit` adelanta el control al PR, antes del merge, sin instalar herramientas extra.
+- **Docker Hub además de Artifact Registry.** La guía del laboratorio pide publicar la imagen en Docker Hub; la arquitectura usa Artifact Registry (misma nube e IAM que Cloud Run). El Jenkinsfile hace las dos cosas: Docker Hub con una credencial guardada en Jenkins y Artifact Registry con la cuenta de servicio de GCP.
+- **El CD se define pero no se ejecuta**, como indica el alcance del laboratorio. Los valores de GCP (`GCP_PROJECT`) quedan como marcadores.
+
+## Evidencias
+
+Las capturas están en [`docs/evidencias`](docs/evidencias) y en el documento del laboratorio:
+
+1. Ejecución del CI en verde en un push a `main`.
+2. Detalle de las etapas del job (checkout, dependencias, lint, pruebas, npm audit, SonarQube).
+3. CI bloqueando un PR con una dependencia vulnerable intencional (`lodash@4.17.15`).
+4. Hallazgos iniciales de SonarQube Cloud (header `X-Powered-By` y `npm ci` sin `--ignore-scripts`), su corrección y el quality gate en verde.
+5. Pruebas y app corriendo en local (`npm test`, `curl /health`).
+
+## Configuración
+
+- **SonarQube Cloud:** proyecto importado desde GitHub, análisis automático desactivado, `sonar.organization` y `sonar.projectKey` en `sonar-project.properties` y `SONAR_TOKEN` como secreto del repo. Sin el secreto, el paso se salta.
+- **GCP (para ejecutar el CD):** repositorio `cotizador-envios` en Artifact Registry y el ID del proyecto en `GCP_PROJECT` del `Jenkinsfile`.
+- **Jenkins (para ejecutar el CD):** pipeline multibranch apuntando a este repo, con Docker y `gcloud` en el agente, y una credencial `dockerhub` (usuario + token de Docker Hub).
+- **Dependabot** (`.github/dependabot.yml`) revisa dependencias y actions cada semana.
+
+## Próximas fases
+
+Monitoreo con Cloud Monitoring y Prometheus/Grafana, e infraestructura con Terraform.
