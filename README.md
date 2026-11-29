@@ -106,13 +106,74 @@ Se dispara con el merge a `main`. Jenkins corre en GCP con una cuenta de servici
 
 ## Evidencias
 
-Las capturas están en [`docs/evidencias`](docs/evidencias) y en el documento del laboratorio:
+Capturas en [`docs/evidencias`](docs/evidencias), en el orden en que se construyó el proyecto. El [historial de commits](https://github.com/nataliarrod-unisabana/cotizador-envios-devops/commits/main) muestra cada paso.
 
-1. Ejecución del CI en verde en un push a `main`.
-2. Detalle de las etapas del job (checkout, dependencias, lint, pruebas, npm audit, SonarQube).
-3. CI bloqueando un PR con una dependencia vulnerable intencional (`lodash@4.17.15`).
-4. Hallazgos iniciales de SonarQube Cloud (header `X-Powered-By` y `npm ci` sin `--ignore-scripts`), su corrección y el quality gate en verde.
-5. Pruebas y app corriendo en local (`npm test`, `curl /health`).
+### 1. Validación local
+
+Antes de configurar el CI, se validó el servicio en local: lint y pruebas con cobertura (9 pruebas en ese momento; la décima se agregó al corregir los hallazgos de Sonar).
+
+![Lint y pruebas en local](docs/evidencias/01-tests-local.png)
+
+La API respondiendo en local: `GET /health` y `POST /quotes`.
+
+![API en local](docs/evidencias/02-api-local.png)
+
+### 2. CI con GitHub Actions
+
+Primera ejecución del workflow al hacer push a `main` (lint y pruebas).
+
+![Primera ejecución del CI](docs/evidencias/03-primer-ci.png)
+
+Pipeline completo: checkout, instalación con `npm ci --ignore-scripts`, lint, pruebas con cobertura, `npm audit` y SonarQube Cloud, todo en verde.
+
+![Etapas del CI](docs/evidencias/04-etapas-ci.png)
+
+### 3. Escaneo de dependencias
+
+`npm audit --omit=dev --audit-level=high` sin vulnerabilidades en las dependencias de producción.
+
+![npm audit](docs/evidencias/05-npm-audit.png)
+
+Dependabot abre PRs semanales para dependencias npm y GitHub Actions; cada PR pasa por el mismo CI antes de poder fusionarse.
+
+![PRs de Dependabot](docs/evidencias/05a-dependabot.png)
+
+### 4. Análisis estático con SonarQube Cloud
+
+El primer análisis encontró 2 problemas de seguridad (calificación C):
+
+| Hallazgo | Severidad | Corrección (commit `fix: corrige hallazgos de seguridad de SonarQube`) |
+|---|---|---|
+| `npm ci` en el CI ejecuta scripts de instalación de terceros | Media | `npm ci --ignore-scripts` en el CI y en el Dockerfile |
+| Express expone el header `X-Powered-By` | Baja | `app.disable('x-powered-by')` y una prueba que lo verifica |
+
+![Primer análisis con hallazgos](docs/evidencias/06a-sonar-issues.png)
+
+Después de la corrección: quality gate **Passed**, 0 issues y 88,5 % de cobertura.
+
+![Quality gate en verde](docs/evidencias/06-sonarqube.png)
+
+### 5. El CI bloquea una dependencia vulnerable
+
+Para probar el control, se abrió el PR #9 con `lodash@4.17.15` (vulnerabilidades altas conocidas). Los checks fallan y la protección de la rama `main` impide el merge. El PR se cerró sin fusionar.
+
+![PR bloqueado](docs/evidencias/07-pr-bloqueado.png)
+
+![npm audit detecta lodash](docs/evidencias/08-audit-lodash.png)
+
+### 6. Definición del CD con Jenkins
+
+`Jenkinsfile` versionado en el repositorio, con un comentario que justifica cada stage.
+
+![Jenkinsfile](docs/evidencias/09-jenkinsfile.png)
+
+Stage de publicación en Docker Hub; la credencial vive en Jenkins, nunca en el repositorio.
+
+![Stage Docker Hub](docs/evidencias/09b-jenkinsfile-dockerhub.png)
+
+### 7. Historial del repositorio
+
+![Historial de commits](docs/evidencias/10-historial.png)
 
 ## Configuración
 
