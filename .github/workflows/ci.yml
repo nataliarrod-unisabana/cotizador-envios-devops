@@ -25,7 +25,8 @@ jobs:
           cache: npm
 
       - name: Instalar dependencias
-        run: npm ci
+        # --ignore-scripts: no ejecuta scripts de instalación de dependencias (hallazgo de SonarQube)
+        run: npm ci --ignore-scripts
 
       - name: Lint
         run: npm run lint

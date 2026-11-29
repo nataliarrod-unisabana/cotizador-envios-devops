@@ -8,6 +8,11 @@ describe('API', () => {
     expect(res.body).toEqual({ status: 'ok' });
   });
 
+  test('no expone el header X-Powered-By', async () => {
+    const res = await request(app).get('/health');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
   test('POST /quotes devuelve la cotización', async () => {
     const res = await request(app)
       .post('/quotes')

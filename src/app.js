@@ -2,6 +2,8 @@ const express = require('express');
 const { quote, validate } = require('./quote');
 
 const app = express();
+// No revelar que el servicio usa Express (hallazgo de SonarQube)
+app.disable('x-powered-by');
 app.use(express.json());
 
 app.get('/health', (req, res) => {
