@@ -1,0 +1,8 @@
+node_modules
+coverage
+tests
+loadtest
+.git
+.github
+Jenkinsfile
+*.md
