@@ -1,8 +1,8 @@
 // CD: se dispara con el merge a main (el CI de GitHub Actions ya validó el código en el PR).
-// Por qué Jenkins y no Actions para el CD: corre dentro de GCP con una cuenta de servicio,
-// así que las credenciales de producción no salen de la nube ni quedan en el repo, y el paso
+// Por qué Jenkins y no Actions para el CD: corre junto al clúster con sus propias credenciales
+// (Docker Hub y kubeconfig guardadas en Jenkins), así que no quedan en el repo, y el paso
 // `input` da la aprobación manual antes de producción (ver Tabla 3 del informe de arquitectura).
-// Alcance del laboratorio: este pipeline se define, no se ejecuta.
+// Laboratorio U3: el destino es Kubernetes (namespaces cotizador-staging y cotizador).
 pipeline {
   agent any
 
@@ -58,14 +58,22 @@ pipeline {
             docker tag "$IMAGE" "$DOCKERHUB_USER/$SERVICE:$GIT_COMMIT"
             docker push "$DOCKERHUB_USER/$SERVICE:$GIT_COMMIT"
             docker logout
+            # Imagen que se despliega en Kubernetes (pública, cualquier clúster la puede descargar)
+            echo "$DOCKERHUB_USER/$SERVICE:$GIT_COMMIT" > .imagen-desplegar
           '''
         }
       }
     }
 
-    // Misma nube y permisos IAM que Cloud Run; la imagen queda versionada e inmutable.
+    // Copia en GCP para un clúster GKE. Se salta mientras GCP_PROJECT no esté configurado,
+    // así el pipeline también corre contra un clúster local (Docker Desktop o kind).
     stage('Publicar en Artifact Registry') {
-      when { branch 'main' }
+      when {
+        allOf {
+          branch 'main'
+          expression { env.GCP_PROJECT != 'REEMPLAZAR_PROJECT_ID' }
+        }
+      }
       steps {
         sh '''
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
@@ -74,26 +82,33 @@ pipeline {
       }
     }
 
-    // Ambiente previo a producción para probar la versión con tráfico sintético.
-    stage('Desplegar en staging') {
+    // Kubernetes: primero staging. La credencial 'kubeconfig' (archivo) apunta al clúster.
+    // `rollout status` espera a que los pods nuevos pasen el readinessProbe; si no, el stage falla.
+    stage('Desplegar en Kubernetes: staging') {
       when { branch 'main' }
       steps {
-        sh '''
-          gcloud run deploy "$SERVICE-staging" --image "$IMAGE" \
-            --project "$GCP_PROJECT" --region "$REGION" --allow-unauthenticated --quiet
-        '''
+        withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+          sh '''
+            kubectl apply -k k8s/overlays/staging
+            kubectl -n cotizador-staging set image deployment/cotizador-envios app="$(cat .imagen-desplegar)"
+            kubectl -n cotizador-staging rollout status deployment/cotizador-envios --timeout=120s
+          '''
+        }
       }
     }
 
     // Los SLO (p95 < 500 ms, errores < 0,5 %) son la condición de paso; si fallan, se detiene.
+    // k6 corre como pod dentro del clúster y le pega al Service de staging.
     stage('Pruebas de carga con SLO') {
       when { branch 'main' }
       steps {
-        sh '''
-          STAGING_URL=$(gcloud run services describe "$SERVICE-staging" \
-            --project "$GCP_PROJECT" --region "$REGION" --format 'value(status.url)')
-          docker run --rm -i -e BASE_URL="$STAGING_URL" grafana/k6:0.54.0 run - < loadtest/quote.js
-        '''
+        withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+          sh '''
+            kubectl -n cotizador-staging run "k6-$BUILD_NUMBER" -i --rm --restart=Never \
+              --image=grafana/k6:0.54.0 --env BASE_URL=http://cotizador-envios \
+              -- run - < loadtest/quote.js
+          '''
+        }
       }
     }
 
@@ -105,30 +120,22 @@ pipeline {
       }
     }
 
-    // Liberación gradual: si algo falla, solo lo ve el 10 % del tráfico.
-    stage('Producción: 10 % del tráfico') {
+    // Rolling update con maxUnavailable: 0 (ver k8s/base/deployment.yaml): los pods viejos
+    // solo se retiran cuando los nuevos están listos. Si el rollout falla, se revierte solo.
+    stage('Desplegar en Kubernetes: producción') {
       when { branch 'main' }
       steps {
-        // La nueva revisión entra sin tráfico y luego recibe el 10 %
-        sh '''
-          gcloud run deploy "$SERVICE" --image "$IMAGE" \
-            --project "$GCP_PROJECT" --region "$REGION" --allow-unauthenticated \
-            --no-traffic --tag canary --quiet
-          gcloud run services update-traffic "$SERVICE" \
-            --project "$GCP_PROJECT" --region "$REGION" --to-tags canary=10
-        '''
-      }
-    }
-
-    // Se promueve tras confirmar los SLO; el rollback es devolver el tráfico a la revisión anterior.
-    stage('Producción: 100 % del tráfico') {
-      when { branch 'main' }
-      steps {
-        input message: '¿Los SLO se mantienen con el 10 %? Pasar al 100 %', ok: 'Promover'
-        sh '''
-          gcloud run services update-traffic "$SERVICE" \
-            --project "$GCP_PROJECT" --region "$REGION" --to-latest
-        '''
+        withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+          sh '''
+            kubectl apply -k k8s/overlays/produccion
+            kubectl -n cotizador set image deployment/cotizador-envios app="$(cat .imagen-desplegar)"
+            if ! kubectl -n cotizador rollout status deployment/cotizador-envios --timeout=180s; then
+              echo "Rollout fallido: se vuelve a la revisión anterior"
+              kubectl -n cotizador rollout undo deployment/cotizador-envios
+              exit 1
+            fi
+          '''
+        }
       }
     }
   }
