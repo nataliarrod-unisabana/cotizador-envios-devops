@@ -1,5 +1,5 @@
 # CI: corre en cada push y pull request.
-# Lint + pruebas unitarias + escaneo de dependencias + análisis estático con SonarQube Cloud (quality gate).
+# Lint + pruebas unitarias + escaneo de dependencias (npm audit y Snyk) + análisis estático con SonarQube Cloud (quality gate).
 name: CI
 
 on:
@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
     steps:
       - name: Checkout del código
         uses: actions/checkout@v5
@@ -39,6 +40,41 @@ jobs:
       # Trivy escanea la imagen en el CD (Jenkinsfile); aquí se revisa el lockfile antes del merge.
       - name: Escaneo de dependencias (npm audit)
         run: npm audit --omit=dev --audit-level=high
+
+      # Snyk usa su propia base de vulnerabilidades (más amplia que la de npm) y propone la versión
+      # que corrige cada hallazgo. Falla con severidad alta o crítica; el reporte queda como artefacto.
+      # Se salta si el secreto SNYK_TOKEN aún no está configurado en el repo.
+      - name: Escaneo de dependencias (Snyk)
+        if: env.SNYK_TOKEN != ''
+        run: npx --yes snyk@1.1309.0 test --severity-threshold=high --json-file-output=snyk-report.json
+
+      - name: Resumen de Snyk en la ejecución
+        if: always() && env.SNYK_TOKEN != ''
+        run: |
+          if [ -f snyk-report.json ]; then
+            node -e '
+              const r = require("./snyk-report.json");
+              const v = r.vulnerabilities || [];
+              const by = s => v.filter(x => x.severity === s).length;
+              console.log("## Snyk: " + (r.dependencyCount || 0) + " dependencias analizadas");
+              console.log("| Crítica | Alta | Media | Baja |\n|---|---|---|---|");
+              console.log("| " + ["critical","high","medium","low"].map(by).join(" | ") + " |");
+              v.forEach(x => console.log("- **" + x.severity + "** " + x.packageName + "@" + x.version + ": " + x.title + (x.fixedIn && x.fixedIn.length ? " (corregido en " + x.fixedIn.join(", ") + ")" : "")));
+            ' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Guardar reporte de Snyk
+        if: always() && env.SNYK_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: snyk-report
+          path: snyk-report.json
+          if-no-files-found: ignore
+
+      # En main, registra el proyecto en snyk.io para que avise si aparece una vulnerabilidad nueva.
+      - name: Monitoreo continuo en Snyk (solo main)
+        if: env.SNYK_TOKEN != '' && github.ref == 'refs/heads/main'
+        run: npx --yes snyk@1.1309.0 monitor
 
       # Se salta si el secreto SONAR_TOKEN aún no está configurado en el repo.
       - name: Análisis estático (SonarQube Cloud)
