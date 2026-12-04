@@ -26,4 +26,16 @@ describe('API', () => {
     expect(res.status).toBe(400);
     expect(res.body.errors.length).toBeGreaterThan(0);
   });
+
+  test('GET /metrics expone métricas en formato Prometheus', async () => {
+    await request(app)
+      .post('/quotes')
+      .send({ originZip: '110111', destinationZip: '050001', weightKg: 1 });
+    const res = await request(app).get('/metrics');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/plain/);
+    expect(res.text).toMatch(/http_requests_total\{[^}]*route="\/quotes"[^}]*status="200"/);
+    expect(res.text).toMatch(/cotizaciones_total\{app="cotizador-envios"\} [1-9]/);
+    expect(res.text).toContain('process_cpu_seconds_total');
+  });
 });
