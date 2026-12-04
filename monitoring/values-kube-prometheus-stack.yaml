@@ -1,0 +1,45 @@
+# Valores para el chart kube-prometheus-stack (Prometheus + Alertmanager + Grafana + kube-state-metrics).
+# Instalación: ver scripts/levantar-lab.ps1 o la sección "Monitoreo" del README.
+
+prometheus:
+  prometheusSpec:
+    # Lee ServiceMonitors y PrometheusRules de cualquier namespace, no solo los de este release.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 2d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+
+grafana:
+  adminPassword: admin-lab # solo para el clúster local del laboratorio
+  defaultDashboardsTimezone: America/Bogota
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL # carga el dashboard del servicio desde su ConfigMap
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+
+# Docker Desktop y kind no exponen estos componentes del plano de control;
+# se desactivan para que no aparezcan alertas falsas de "target down".
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus-node-exporter:
+  # Docker Desktop (Windows/Mac) no permite montar / del host con propagación.
+  hostRootFsMount:
+    enabled: false

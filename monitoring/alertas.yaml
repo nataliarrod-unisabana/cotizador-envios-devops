@@ -1,0 +1,71 @@
+# Alertas del servicio. Prometheus las evalúa y Grafana las muestra en Alerting > Alert rules.
+# Los umbrales salen de los SLO del informe de arquitectura: p95 < 500 ms y errores < 0,5 %.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cotizador-envios-alertas
+  namespace: monitoring
+spec:
+  groups:
+    - name: cotizador-envios.slo
+      rules:
+        - alert: CotizadorErrores5xxAltos
+          expr: |
+            sum by (namespace) (rate(http_requests_total{job="cotizador-envios", status=~"5.."}[5m]))
+              / sum by (namespace) (rate(http_requests_total{job="cotizador-envios"}[5m])) > 0.005
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: 'Más de 0,5 % de errores 5xx en {{ $labels.namespace }}'
+            description: 'Se está consumiendo el error budget del SLO de disponibilidad.'
+
+        - alert: CotizadorLatenciaP95Alta
+          expr: |
+            histogram_quantile(0.95,
+              sum by (namespace, le) (rate(http_request_duration_seconds_bucket{job="cotizador-envios", route="/quotes"}[5m]))
+            ) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: 'p95 de /quotes sobre 500 ms en {{ $labels.namespace }}'
+
+    - name: cotizador-envios.pods
+      rules:
+        - alert: CotizadorSinPodsListos
+          expr: |
+            sum by (namespace) (kube_deployment_status_replicas_available{deployment="cotizador-envios"}) == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: 'cotizador-envios no tiene pods disponibles en {{ $labels.namespace }}'
+
+        - alert: CotizadorPodReiniciando
+          expr: |
+            increase(kube_pod_container_status_restarts_total{container="app", pod=~"cotizador-envios-.*"}[15m]) > 2
+          labels:
+            severity: warning
+          annotations:
+            summary: 'El pod {{ $labels.pod }} se reinició más de 2 veces en 15 min'
+
+        - alert: CotizadorCPUCercaDelLimite
+          expr: |
+            sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container="app", pod=~"cotizador-envios-.*"}[5m]))
+              / sum by (namespace, pod) (kube_pod_container_resource_limits{container="app", resource="cpu", pod=~"cotizador-envios-.*"}) > 0.8
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: 'El pod {{ $labels.pod }} usa más del 80 % de su límite de CPU'
+
+        - alert: CotizadorMemoriaCercaDelLimite
+          expr: |
+            sum by (namespace, pod) (container_memory_working_set_bytes{container="app", pod=~"cotizador-envios-.*"})
+              / sum by (namespace, pod) (kube_pod_container_resource_limits{container="app", resource="memory", pod=~"cotizador-envios-.*"}) > 0.85
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: 'El pod {{ $labels.pod }} usa más del 85 % de su límite de memoria'

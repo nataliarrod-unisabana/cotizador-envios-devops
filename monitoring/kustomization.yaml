@@ -1,0 +1,16 @@
+# Recursos de monitoreo propios del servicio (el stack se instala con Helm).
+# kubectl apply -k monitoring
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - alertas.yaml
+# El sidecar de Grafana carga cualquier ConfigMap con la etiqueta grafana_dashboard=1.
+configMapGenerator:
+  - name: dashboard-cotizador-envios
+    files:
+      - dashboard-cotizador.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: '1'
