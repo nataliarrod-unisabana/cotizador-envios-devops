@@ -1,0 +1,15 @@
+# Le indica a Prometheus (kube-prometheus-stack) que lea /metrics de los pods del servicio cada 15 s.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cotizador-envios
+  labels:
+    app: cotizador-envios
+spec:
+  selector:
+    matchLabels:
+      app: cotizador-envios
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

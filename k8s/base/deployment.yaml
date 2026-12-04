@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cotizador-envios
+  labels:
+    app: cotizador-envios
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5 # permite `kubectl rollout undo` a versiones anteriores
+  selector:
+    matchLabels:
+      app: cotizador-envios
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # nunca baja la capacidad durante un despliegue
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: cotizador-envios
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # usuario `node` de la imagen; Kubernetes necesita el UID numérico
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: cotizador-envios # Jenkins la reemplaza por la imagen etiquetada con el SHA
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORT
+              value: '8080'
+          # Requests/limits: Kubernetes reserva capacidad y Grafana compara el uso contra el límite.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          # Solo recibe tráfico cuando responde /health; se reinicia si deja de responder.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ['ALL']

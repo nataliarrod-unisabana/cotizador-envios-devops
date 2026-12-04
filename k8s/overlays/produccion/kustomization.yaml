@@ -1,0 +1,10 @@
+# produccion: namespace cotizador con 3 réplica(s).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cotizador
+resources:
+  - namespace.yaml
+  - ../../base
+replicas:
+  - name: cotizador-envios
+    count: 3

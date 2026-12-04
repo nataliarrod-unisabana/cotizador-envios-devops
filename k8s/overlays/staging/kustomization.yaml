@@ -1,0 +1,10 @@
+# staging: namespace cotizador-staging con 1 réplica(s).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cotizador-staging
+resources:
+  - namespace.yaml
+  - ../../base
+replicas:
+  - name: cotizador-envios
+    count: 1

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: cotizador-envios
+  labels:
+    app: cotizador-envios
+spec:
+  selector:
+    app: cotizador-envios
+  ports:
+    - name: http # el ServiceMonitor apunta a este puerto por nombre
+      port: 80
+      targetPort: http
