@@ -79,4 +79,4 @@ jobs:
       # Se salta si el secreto SONAR_TOKEN aún no está configurado en el repo.
       - name: Análisis estático (SonarQube Cloud)
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v6
+        uses: SonarSource/sonarqube-scan-action@v8
