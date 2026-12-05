@@ -71,6 +71,17 @@ Los umbrales salen de los SLO del informe de arquitectura, así que la misma def
 
 Ver la tabla de evidencias del [README](../README.md#evidencias-laboratorio-u3) y el [informe de seguridad](informe-seguridad.md).
 
+Resultados de la validación local (Docker Desktop + Kubernetes, 4-dic-2026):
+
+| Control | Resultado |
+|---|---|
+| Snyk | 72 dependencias, 0 vulnerabilidades |
+| SonarQube Cloud | Quality gate Passed, A en seguridad/confiabilidad/mantenibilidad, 90,7 % de cobertura |
+| Kubernetes | Pod `Running` 1/1, 0 reinicios |
+| k6 (SLO) | 50.851 solicitudes en 1 min, p95 = 84 ms, 0 % de errores |
+| Prometheus | Target del servicio UP vía ServiceMonitor |
+| Grafana | Dashboard con datos y 6 alertas en estado normal |
+
 ## 6. Reflexión sobre eficiencia operativa
 
 **La seguridad se movió a la izquierda, pero con prioridades.** En la Unidad 2 el único control de dependencias en el PR era `npm audit`. Al agregar Snyk aparecieron dos lecturas del mismo problema: un hallazgo crítico en `cross-spawn` que en realidad solo vive en las herramientas de desarrollo. Bloquear el pipeline por eso habría frenado al equipo sin reducir el riesgo en producción; ignorarlo tampoco es correcto. La decisión fue bloquear solo por dependencias de producción altas o críticas y dejar el resto como hallazgo visible con recomendación. Más herramientas no es más seguridad si nadie puede actuar sobre lo que reportan.

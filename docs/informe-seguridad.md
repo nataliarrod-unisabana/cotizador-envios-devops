@@ -27,9 +27,13 @@ Resultados en vivo:
 | 2 | SonarQube | Express expone el header `X-Powered-By` y revela la tecnología del servidor | Baja | Corregido | `app.disable('x-powered-by')` y una prueba que lo verifica |
 | 3 | npm audit (PR #9) | `lodash@4.17.15`: *prototype pollution* | Alta | Bloqueado | El CI falló y el PR se cerró sin fusionar. Usar `lodash@4.17.21` o superior |
 | 4 | npm audit (dependencias de desarrollo) | `cross-spawn@7.0.6` ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)): inyección de comandos en Windows al lanzar archivos `.bat` | Crítica | Abierto, sin impacto en producción | Llega por `eslint` y `jest`; no está en la imagen (`npm ci --omit=dev`). Ejecutar `npm audit fix` y dejar que Dependabot lo mantenga |
-| 5 | Snyk | Dependencias de producción (`express`, `prom-client`) | Ver CI | Ver CI | Resultado en el resumen de Snyk de la ejecución más reciente |
+| 5 | Snyk | 72 dependencias analizadas (`express`, `prom-client` y sus transitivas) | Ninguna | Sin hallazgos | Mantener `snyk monitor` en `main` para recibir alertas de vulnerabilidades nuevas ([captura](evidencias/11-ci-snyk.png)) |
 
-Dependencias de producción: `npm audit --omit=dev` reporta **0 vulnerabilidades** (validado el 3-dic-2026).
+Resultados actuales (4-dic-2026):
+
+- **Snyk:** 72 dependencias, 0 críticas, 0 altas, 0 medias, 0 bajas ([CI](evidencias/11-ci-snyk.png), [snyk.io](evidencias/12-snyk-dashboard.png)).
+- **SonarQube Cloud:** quality gate **Passed**; calificación A en seguridad, confiabilidad y mantenibilidad; 100 % de *security hotspots* revisados; 90,7 % de cobertura; 0 % de duplicación ([captura](evidencias/13-sonarqube.png)).
+- **npm audit (producción):** 0 vulnerabilidades.
 
 ## Recomendaciones
 

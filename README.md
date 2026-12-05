@@ -184,16 +184,49 @@ El script construye la imagen, instala Prometheus + Grafana con Helm, carga el d
 
 ### Evidencias laboratorio U3
 
-| # | Evidencia | Captura |
-|---|---|---|
-| 11 | CI con Snyk en verde y resumen de Snyk | [11](docs/evidencias/11-ci-snyk.png) |
-| 12 | Proyecto en snyk.io (monitor de `main`) | [12](docs/evidencias/12-snyk-dashboard.png) |
-| 13 | Quality gate de SonarQube Cloud | [13](docs/evidencias/13-sonarqube.png) |
-| 14 | Pods del servicio corriendo en Kubernetes | [14](docs/evidencias/14-pods-k8s.png) |
-| 15 | Prueba de carga k6 con los SLO en verde | [15](docs/evidencias/15-k6-slo.png) |
-| 16 | Target `cotizador-envios` UP en Prometheus | [16](docs/evidencias/16-prometheus-targets.png) |
-| 17 | Dashboard de Grafana con datos | [17](docs/evidencias/17-grafana-dashboard.png) |
-| 18 | Alertas configuradas en Grafana | [18](docs/evidencias/18-grafana-alertas.png) |
+Validación local en Docker Desktop con Kubernetes (Windows), 4-dic-2026. Resultados reales de cada herramienta:
+
+| # | Evidencia | Resultado | Captura |
+|---|---|---|---|
+| 11 | CI con Snyk en verde | 72 dependencias analizadas, 0 vulnerabilidades | [11](docs/evidencias/11-ci-snyk.png) |
+| 12 | Proyecto monitoreado en snyk.io | 0 C / 0 H / 0 M / 0 L | [12](docs/evidencias/12-snyk-dashboard.png) |
+| 13 | SonarQube Cloud | Quality gate Passed, A en seguridad, confiabilidad y mantenibilidad, 90,7 % de cobertura, 0 % duplicación | [13](docs/evidencias/13-sonarqube.png) |
+| 14 | Pod y Service en Kubernetes | Pod `Running` 1/1, 0 reinicios | [14](docs/evidencias/14-pods-k8s.png) |
+| 15 | Prueba de carga k6 (SLO) | 50.851 solicitudes, p95 = 84 ms (< 500 ms), 0 % errores (< 0,5 %) | [15](docs/evidencias/15-k6-slo.png) |
+| 16 | Target en Prometheus | `serviceMonitor/cotizador-staging/cotizador-envios` 1/1 UP | [16](docs/evidencias/16-prometheus-targets.png) |
+| 17 | Dashboard de Grafana: servicio | Pods listos, reinicios, req/s, errores, latencia p95, cotizaciones | [17](docs/evidencias/17-grafana-dashboard.png) |
+| 17b | Dashboard de Grafana: CPU, memoria y estado de pods | CPU por pod, memoria (~30 MiB), fase `Running`, heap de Node.js | [17b](docs/evidencias/17b-grafana-cpu-memoria-pods.png) |
+| 18 | Alertas en Grafana | 6 reglas cargadas (SLO y pods), todas en estado normal | [18](docs/evidencias/18-grafana-alertas.png) |
+
+#### Seguridad: Snyk y SonarQube
+
+Snyk corre en cada push y publica el resumen en la ejecución del CI; en `main` registra el proyecto para monitoreo continuo.
+
+![Resumen de Snyk en el CI](docs/evidencias/11-ci-snyk.png)
+
+![Proyecto en Snyk](docs/evidencias/12-snyk-dashboard.png)
+
+![SonarQube Cloud](docs/evidencias/13-sonarqube.png)
+
+#### Kubernetes y prueba de carga
+
+El script `scripts/levantar-lab.ps1` aplica `k8s/overlays/staging` (los mismos pasos del stage de Jenkins) y corre k6 como pod dentro del clúster contra el Service.
+
+![Pods en Kubernetes](docs/evidencias/14-pods-k8s.png)
+
+![Prueba k6 con los SLO en verde](docs/evidencias/15-k6-slo.png)
+
+#### Monitoreo: Prometheus y Grafana
+
+Prometheus descubre el servicio por el `ServiceMonitor` y lee `/metrics` cada 15 s. El dashboard y las alertas se cargan como código desde `monitoring/`.
+
+![Target UP en Prometheus](docs/evidencias/16-prometheus-targets.png)
+
+![Dashboard de Grafana: servicio](docs/evidencias/17-grafana-dashboard.png)
+
+![Dashboard de Grafana: CPU, memoria y pods](docs/evidencias/17b-grafana-cpu-memoria-pods.png)
+
+![Alertas en Grafana](docs/evidencias/18-grafana-alertas.png)
 
 Informe de seguridad: [docs/informe-seguridad.md](docs/informe-seguridad.md). Documento técnico con flujo, herramientas y reflexión: [docs/documento-tecnico.md](docs/documento-tecnico.md).
 
